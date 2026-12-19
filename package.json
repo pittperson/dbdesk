@@ -1,0 +1,24 @@
+{
+  "name": "dbdesk",
+  "version": "0.1.0",
+  "description": "A small local database client for PostgreSQL, MySQL/MariaDB and SQLite, with SSH tunnels.",
+  "main": "server.js",
+  "bin": {
+    "dbdesk": "server.js"
+  },
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "better-sqlite3": "^11.7.0",
+    "express": "^4.21.2",
+    "ioredis": "^5.11.1",
+    "mongodb": "^6.22.0",
+    "mysql2": "^3.11.5",
+    "pg": "^8.13.1",
+    "ssh2": "^1.16.0"
+  }
+}

@@ -1,0 +1,1140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>dbdesk</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #fff; --line: #e2e5ea; --text: #1d2330; --muted: #6b7383;
+    --accent: #2f6fde; --accent-soft: #e8f0fd; --danger: #c93c37; --changed: #fff4cc; --new: #e6f7ea;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #17191d; --panel: #1f2227; --line: #31353d; --text: #e3e6eb; --muted: #8d95a3;
+            --accent: #5b8ff0; --accent-soft: #24324b; --danger: #e5625d; --changed: #4a4120; --new: #1f3a28; }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: var(--text);
+         background: var(--bg); display: grid; grid-template-columns: 260px 1fr; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.danger { color: var(--danger); }
+  button:disabled { opacity: .5; cursor: default; }
+  input, select, textarea { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; }
+  input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+
+  aside { background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+  aside header { padding: 12px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 8px; }
+  aside header strong { flex: 1; font-size: 14px; }
+  .list { overflow: auto; flex: 1; padding: 6px; }
+  .item { padding: 6px 8px; border-radius: 6px; cursor: pointer; display: flex; align-items: center; gap: 8px;
+          white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .item:hover { background: var(--bg); }
+  .item.active { background: var(--accent-soft); }
+  .item small { color: var(--muted); margin-left: auto; }
+  .badge { font-size: 10px; font-weight: 600; padding: 1px 5px; border-radius: 4px; color: #fff; flex: none; }
+  .badge.postgres { background: #336791; } .badge.mysql { background: #d97a00; } .badge.sqlite { background: #4b8bbe; }
+  .badge.mongo { background: #3f9142; } .badge.redis { background: #c6302b; } .badge.qdrant { background: #8a3ffc; }
+  .group { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; padding: 8px 8px 2px; }
+  #tableSearch { margin: 8px; }
+  .item.conn { font-weight: 500; }
+  .item.conn.current { background: var(--accent-soft); }
+  .item.conn .cname { overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 48px; }
+  .item.conn small { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: right; }
+  .item.conn .x { margin-left: 4px; opacity: 0; padding: 0 3px; border-radius: 3px; color: var(--muted); }
+  .item.conn:hover .x { opacity: .7; }
+  .item.conn .x:hover { opacity: 1; background: var(--line); }
+  .item.conn .dot { margin-left: auto; }
+  .chev { width: 10px; flex: none; color: var(--muted); font-size: 10px; }
+  .item.nested { padding-left: 30px; }
+  .item.nested.active { background: var(--line); }
+  .group.nested { padding-left: 30px; }
+
+  main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .tabs { display: flex; gap: 2px; padding: 8px 12px 0; border-bottom: 1px solid var(--line); background: var(--panel); align-items: end; }
+  .tabs .title { margin-right: 16px; padding-bottom: 8px; font-weight: 600; }
+  .tab { border: none; border-bottom: 2px solid transparent; border-radius: 0; padding: 6px 12px; background: none; }
+  .tab.active { border-bottom-color: var(--accent); color: var(--accent); }
+  .view { flex: 1; display: none; flex-direction: column; min-height: 0; }
+  .view.active { display: flex; }
+  .toolbar { display: flex; gap: 6px; padding: 8px 12px; align-items: center; flex-wrap: wrap; border-bottom: 1px solid var(--line); }
+  .spacer { flex: 1; }
+  .muted { color: var(--muted); }
+  .empty { margin: auto; color: var(--muted); text-align: center; }
+
+  .grid-wrap { flex: 1; overflow: auto; background: var(--panel); }
+  table.grid { border-collapse: separate; border-spacing: 0; font-family: var(--mono); font-size: 12px; }
+  .grid th, .grid td { border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 3px 8px;
+                       max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+  .grid th { position: sticky; top: 0; background: var(--bg); font-weight: 600; cursor: pointer; z-index: 1; user-select: none; }
+  .grid th .type { color: var(--muted); font-weight: 400; margin-left: 4px; }
+  .grid td.rn, .grid th.rn { position: sticky; left: 0; background: var(--bg); color: var(--muted); text-align: right; cursor: pointer; }
+  .grid th.rn { z-index: 2; }
+  .grid tr.selected td { background: var(--accent-soft); }
+  .grid td.null { color: var(--muted); font-style: italic; }
+  .grid td.changed { background: var(--changed) !important; }
+  .grid tr.new td { background: var(--new); }
+  .grid td.focus { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .grid td input { width: 100%; min-width: 120px; padding: 1px 4px; font: inherit; border-radius: 3px; }
+
+  #sqlEditor { font-family: var(--mono); font-size: 13px; height: 180px; resize: vertical; margin: 8px 12px; border-radius: 6px; padding: 8px; tab-size: 2; }
+  .status { padding: 4px 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; background: var(--panel); min-height: 24px; }
+  .status.error { color: var(--danger); white-space: pre-wrap; }
+
+  dialog { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--text); padding: 0; width: 520px; max-width: 95vw; }
+  dialog::backdrop { background: rgba(0,0,0,.35); }
+  dialog form { padding: 18px; display: grid; grid-template-columns: 120px 1fr; gap: 8px 12px; align-items: center; }
+  dialog h3 { grid-column: 1 / -1; margin: 0 0 4px; }
+  dialog label { color: var(--muted); text-align: right; }
+  dialog .full { grid-column: 1 / -1; }
+  dialog .row { display: flex; gap: 8px; }
+  dialog .row > * { flex: 1; }
+  dialog fieldset { grid-column: 1 / -1; border: 1px solid var(--line); border-radius: 8px; display: grid;
+                    grid-template-columns: 108px 1fr; gap: 8px 12px; align-items: center; padding: 10px; margin: 0; }
+  dialog legend { color: var(--muted); padding: 0 4px; }
+  dialog .actions { grid-column: 1 / -1; display: flex; gap: 8px; justify-content: flex-end; margin-top: 8px; }
+  #formMsg { grid-column: 1 / -1; min-height: 18px; font-size: 12px; }
+  #formMsg.error { color: var(--danger); } #formMsg.ok { color: #2e9b4f; }
+  .conntabs { display: flex; gap: 4px; padding: 6px 8px 0; background: var(--bg); border-bottom: 1px solid var(--line); overflow-x: auto; flex: none; }
+  .ctab { display: flex; align-items: center; gap: 6px; padding: 5px 10px; border: 1px solid var(--line); border-bottom: none;
+          border-radius: 6px 6px 0 0; background: var(--bg); cursor: pointer; white-space: nowrap; max-width: 220px; color: var(--muted); }
+  .ctab .name { overflow: hidden; text-overflow: ellipsis; }
+  .ctab.active { background: var(--panel); color: var(--text); margin-bottom: -1px; padding-bottom: 6px; }
+  .ctab .x { opacity: .5; padding: 0 2px; border-radius: 3px; }
+  .ctab .x:hover { opacity: 1; background: var(--line); }
+  .ctab.plus { font-weight: 600; padding: 5px 12px; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: #2e9b4f; flex: none; }
+  .vecbar { background: var(--accent-soft); }
+  .vecbar input, .vecbar select { background: var(--panel); }
+  .vecbar .metric { color: var(--muted); font-size: 12px; }
+  dialog.wide { width: 780px; }
+  .docwrap { padding: 18px; display: flex; flex-direction: column; gap: 8px; }
+  .docwrap h3 { margin: 0; }
+  #docText { font-family: var(--mono); font-size: 12px; height: 55vh; resize: vertical; tab-size: 2; }
+  #docMsg { min-height: 18px; font-size: 12px; color: var(--danger); white-space: pre-wrap; }
+  .docwrap .actions { display: flex; gap: 8px; justify-content: flex-end; }
+  .grid tr.doc td:not(.rn) { cursor: default; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<aside>
+  <header>
+    <strong>Connections</strong>
+    <button id="newBtn" title="New connection">+ New</button>
+  </header>
+  <input id="tableSearch" class="hidden" placeholder="Filter tables…">
+  <div class="list" id="sideList"></div>
+</aside>
+
+<main>
+  <div class="conntabs" id="connTabs"></div>
+  <div class="tabs">
+    <span class="title" id="mainTitle">dbdesk</span>
+    <button class="tab active" data-view="data">Data</button>
+    <button class="tab" data-view="structure">Structure</button>
+    <button class="tab" data-view="sql" id="queryTab">SQL</button>
+  </div>
+
+  <section class="view active" id="view-data">
+    <div class="toolbar">
+      <select id="fCol"></select>
+      <select id="fOp">
+        <option>=</option><option>!=</option><option>contains</option><option>&lt;</option><option>&gt;</option>
+        <option>&lt;=</option><option>&gt;=</option><option>is null</option><option>is not null</option>
+      </select>
+      <input id="fVal" placeholder="value" style="width:180px">
+      <button id="fApply">Filter</button>
+      <button id="fClear">Clear</button>
+      <button id="similarBtn" class="hidden" title="Find the rows whose vectors are closest to a query vector">≈ Similar</button>
+      <span class="spacer"></span>
+      <button id="addRowBtn">+ Row</button>
+      <button id="nullBtn" title="Set the selected cell to NULL">Set NULL</button>
+      <button id="delBtn" class="danger">Delete rows</button>
+      <button id="discardBtn">Discard</button>
+      <button id="saveBtn" class="primary">Save</button>
+    </div>
+    <div class="toolbar vecbar hidden" id="vecBar">
+      <strong>Similarity search</strong>
+      <select id="vField" title="Vector column"></select>
+      <select id="vMetric" title="Distance"></select>
+      <span id="vMetricText" class="metric"></span>
+      <input id="vVec" placeholder="Query vector, e.g. [0.12, -0.4, 0.9]" style="flex:1;min-width:220px;font-family:var(--mono)">
+      <button id="vFromRow" title="Search with the vector of the one selected row (click its row number)">Use selected row</button>
+      <label class="muted">Top <input id="vK" type="number" value="10" min="1" max="1000" style="width:64px"></label>
+      <button id="vSearch" class="primary">Search</button>
+      <button id="vBack" class="hidden">Back to all rows</button>
+    </div>
+    <div class="grid-wrap" id="dataGrid"><div class="empty">Connect to a database and pick a table.</div></div>
+    <div class="toolbar" style="border-top:1px solid var(--line);border-bottom:none">
+      <button id="prevBtn">‹ Prev</button>
+      <span id="pageInfo" class="muted"></span>
+      <button id="nextBtn">Next ›</button>
+      <select id="pageSize"><option>100</option><option selected>200</option><option>500</option><option>1000</option></select>
+      <span class="spacer"></span>
+      <button id="refreshBtn">Refresh</button>
+      <button id="csvBtn">Export CSV</button>
+    </div>
+  </section>
+
+  <section class="view" id="view-structure">
+    <div class="grid-wrap" id="structGrid"><div class="empty">Pick a table.</div></div>
+  </section>
+
+  <section class="view" id="view-sql">
+    <textarea id="sqlEditor" spellcheck="false" placeholder="SELECT * FROM ...   (Ctrl/Cmd + Enter to run; select text to run only that part)"></textarea>
+    <div class="toolbar" style="border-top:1px solid var(--line)">
+      <button id="runBtn" class="primary">Run ⌘↵</button>
+      <span class="spacer"></span>
+      <button id="sqlCsvBtn">Export CSV</button>
+    </div>
+    <div class="grid-wrap" id="sqlGrid"><div class="empty">Results appear here.</div></div>
+  </section>
+
+  <div class="status" id="status"></div>
+</main>
+
+<dialog id="connDialog">
+  <form id="connForm" method="dialog" autocomplete="off">
+    <h3 id="formTitle">New connection</h3>
+    <label>Engine</label>
+    <select name="engine">
+      <option value="postgres">PostgreSQL</option>
+      <option value="mysql">MySQL / MariaDB</option>
+      <option value="sqlite">SQLite</option>
+      <option value="mongo">MongoDB</option>
+      <option value="redis">Redis</option>
+      <option value="qdrant">Qdrant (vector)</option>
+    </select>
+    <label>Name</label><input name="name" required placeholder="Production">
+    <label class="net only-mongo">Connection URI</label>
+    <input class="net only-mongo" name="uri" placeholder="optional, e.g. mongodb+srv://user:pass@cluster.example.net/  (replaces the fields below)">
+    <label class="net">Host / Port</label>
+    <div class="row net"><input name="host" placeholder="127.0.0.1" style="flex:3"><input name="port" placeholder="5432" style="flex:1"></div>
+    <label class="net no-qdrant">User</label><input class="net no-qdrant" name="user">
+    <label class="net" id="passwordLabel">Password</label><input class="net" name="password" type="password">
+    <label class="net"></label>
+    <label class="net" style="text-align:left"><input type="checkbox" name="savePassword" checked> Save password on this computer</label>
+    <label class="net no-qdrant" id="databaseLabel">Database</label><input class="net no-qdrant" name="database">
+    <label class="net">SSL</label>
+    <div class="row net">
+      <select name="sslMode"><option value="disable">Off</option><option value="require">Require (no verification)</option><option value="verify">Verify certificate</option></select>
+      <input name="sslCa" placeholder="CA file path (optional)">
+    </div>
+    <label class="file hidden">File</label><input class="file hidden" name="file" placeholder="/path/to/database.sqlite">
+    <label class="file hidden"></label>
+    <label class="file hidden" style="text-align:left"><input type="checkbox" name="create"> Create the file if it does not exist</label>
+
+    <fieldset class="net">
+      <legend><label style="color:inherit"><input type="checkbox" name="sshEnabled"> Over SSH</label></legend>
+      <label>SSH host / port</label>
+      <div class="row"><input name="sshHost" placeholder="bastion.example.com" style="flex:3"><input name="sshPort" placeholder="22" style="flex:1"></div>
+      <label>SSH user</label><input name="sshUser">
+      <label>SSH password</label><input name="sshPassword" type="password" placeholder="leave empty to use a key or ssh-agent">
+      <label>Private key</label><input name="sshKeyPath" placeholder="~/.ssh/id_ed25519">
+      <label>Key passphrase</label><input name="sshPassphrase" type="password">
+    </fieldset>
+
+    <div id="formMsg"></div>
+    <div class="actions">
+      <button type="button" id="delConnBtn" class="danger hidden" style="margin-right:auto">Delete</button>
+      <button type="button" id="cancelBtn">Cancel</button>
+      <button type="button" id="testBtn">Test</button>
+      <button type="button" id="saveConnBtn">Save</button>
+      <button type="button" id="connectBtn" class="primary">Save &amp; Connect</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="docDialog" class="wide">
+  <div class="docwrap">
+    <h3 id="docTitle">Document</h3>
+    <div id="docHint" class="muted"></div>
+    <textarea id="docText" spellcheck="false"></textarea>
+    <div id="docMsg"></div>
+    <div class="actions">
+      <button type="button" id="docDelete" class="danger" style="margin-right:auto">Delete</button>
+      <button type="button" id="docCancel">Cancel</button>
+      <button type="button" id="docSave" class="primary">Save ⌘↵</button>
+    </div>
+  </div>
+</dialog>
+
+<script>
+const TOKEN = '__DBDESK_TOKEN__';
+const $ = (s) => document.querySelector(s);
+const el = (tag, props = {}, ...kids) => {
+  const n = Object.assign(document.createElement(tag), props);
+  for (const k of kids) n.append(k);
+  return n;
+};
+
+async function api(path, body, method) {
+  const res = await fetch('/api' + path, {
+    method: method || (body === undefined ? 'GET' : 'POST'),
+    headers: { 'content-type': 'application/json', 'x-dbdesk-token': TOKEN },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({ error: res.statusText }));
+  if (!res.ok) throw new Error(data.error || res.statusText);
+  return data;
+}
+
+// ---------- workspaces: one per open connection ----------
+// Each open connection keeps its own table, filters, unsaved edits, SQL text and results,
+// so switching tabs never loses anything.
+function newWorkspace(session, conn) {
+  return {
+    session, conn, tables: [], table: null, structure: null,
+    page: 0, filters: [], sort: null, result: null, edits: new Map(), newRows: [],
+    selectedRows: new Set(), focus: null, focusCell: null, sqlResult: null, sqlText: '',
+    view: 'data', pageSize: '200', filterUI: { col: '', op: '=', val: '' },
+    statusMsg: '', statusErr: false, expanded: true,
+    vectorFields: [], vecOpen: false, vec: { field: '', metric: 'cosine', text: '', k: '10' }, similar: null,
+  };
+}
+const HOME = newWorkspace(null, null); // shown when no connection is open
+const workspaces = [];
+let S = HOME;
+let savedConnections = [];
+
+const isDirty = (ws) => ws.edits.size > 0 || ws.newRows.length > 0;
+
+function status(msg, isError, ws = S) {
+  ws.statusMsg = msg || '';
+  ws.statusErr = !!isError;
+  if (ws === S) renderStatus();
+}
+function renderStatus() {
+  const s = $('#status');
+  s.textContent = S.statusMsg;
+  s.className = 'status' + (S.statusErr ? ' error' : '');
+}
+
+// Copy what lives only in form fields into the workspace before leaving it.
+function stash() {
+  S.sqlText = $('#sqlEditor').value;
+  S.filterUI = { col: $('#fCol').value, op: $('#fOp').value, val: $('#fVal').value };
+  S.pageSize = $('#pageSize').value;
+  if (!$('#vecBar').classList.contains('hidden')) {
+    S.vec = { field: $('#vField').value, metric: $('#vMetric').value, text: $('#vVec').value, k: $('#vK').value };
+  }
+}
+
+function switchTo(ws) {
+  if (ws === S) return;
+  stash();
+  S = ws;
+  renderAll();
+}
+
+function renderAll() {
+  $('#sqlEditor').value = S.sqlText;
+  $('#pageSize').value = S.pageSize;
+  $('#fCol').replaceChildren(...(S.structure ? S.structure.columns : []).map((c) => el('option', { value: c.name, textContent: c.name })));
+  if (S.filterUI.col) $('#fCol').value = S.filterUI.col;
+  $('#fOp').value = S.filterUI.op;
+  $('#fVal').value = S.filterUI.val;
+  showView(S.view);
+  const qui = QUERY_UI[caps().queryLang] || QUERY_UI.sql;
+  $('#queryTab').textContent = qui.tab;
+  $('#sqlEditor').placeholder = qui.hint.replace(/\\n/g, '\n');
+  renderVecBar();
+  renderConnTabs();
+  renderSidebar();
+  renderTitle();
+  renderData();
+  renderStructure();
+  renderSqlResult();
+  renderStatus();
+}
+
+function renderTitle() {
+  const t = S.table;
+  $('#mainTitle').textContent = !S.session ? 'dbdesk'
+    : t ? `${S.session.name} · ${t.schema && caps().groupBySchema ? t.schema + '.' : ''}${t.name}` : S.session.name;
+}
+
+const ENGINE_LABEL = { postgres: 'PG', mysql: 'MY', sqlite: 'SQ', mongo: 'MG', redis: 'RD', qdrant: 'QD' };
+const caps = (ws = S) => (ws.session && ws.session.caps) || {};
+const isSql = (ws = S) => caps(ws).kind === 'sql';
+const TABLE_ICON = { view: '◇', collection: '▤', keyspace: '⌗' };
+const QUERY_UI = {
+  sql: { tab: 'SQL', hint: 'SELECT * FROM ...   (Ctrl/Cmd + Enter to run; select text to run only that part)' },
+  mongo: { tab: 'Query', hint: 'db.users.find({ age: { $gt: 30 } }).sort({ name: 1 }).limit(20)\n\nmongosh-style: find, aggregate, countDocuments, insertOne, updateMany, deleteMany… Also: show dbs, show collections, db.getSiblingDB("other").coll.find()' },
+  redis: { tab: 'Commands', hint: 'One Redis command per line, e.g.\nHGETALL user:1\nSET greeting "hello world"\nTTL session:abc' },
+  qdrant: { tab: 'REST', hint: 'A method and path, then an optional JSON body, e.g.\nPOST /collections/my_collection/points/search\n{"vector": [0.1, 0.2, 0.3], "limit": 5, "with_payload": true}' },
+};
+
+function renderConnTabs() {
+  const bar = $('#connTabs');
+  bar.replaceChildren();
+  bar.classList.toggle('hidden', !workspaces.length);
+  for (const ws of workspaces) {
+    const close = el('span', { className: 'x', textContent: '×', title: 'Disconnect' });
+    close.onclick = (e) => { e.stopPropagation(); closeWorkspace(ws); };
+    const tab = el('div', { className: 'ctab' + (ws === S ? ' active' : ''), title: ws.session.name },
+      el('span', { className: 'badge ' + ws.session.engine, textContent: ENGINE_LABEL[ws.session.engine] }),
+      el('span', { className: 'name', textContent: ws.session.name + (isDirty(ws) ? ' •' : '') }),
+      close);
+    tab.onclick = () => switchTo(ws);
+    tab.onauxclick = (e) => { if (e.button === 1) closeWorkspace(ws); };
+    bar.append(tab);
+  }
+}
+
+// ---------- sidebar: every connection, with open ones expanded to their tables ----------
+const connecting = new Set(); // ids of connections being opened right now
+
+async function loadConnections() {
+  savedConnections = await api('/connections');
+  renderSidebar();
+}
+
+const wsFor = (c) => workspaces.find((w) => w.conn && w.conn.id === c.id);
+
+function renderSidebar() {
+  const list = $('#sideList');
+  list.replaceChildren();
+  $('#tableSearch').classList.toggle('hidden', !workspaces.length);
+  const q = $('#tableSearch').value.toLowerCase();
+
+  // Saved connections, plus any open one whose saved entry has since been deleted.
+  const conns = [...savedConnections];
+  for (const w of workspaces) if (!conns.some((c) => c.id === w.conn.id)) conns.push(w.conn);
+  if (!conns.length) list.append(el('div', { className: 'empty', style: 'padding:20px', textContent: 'No connections yet. Click “+ New”.' }));
+
+  for (const c of conns) {
+    const ws = wsFor(c);
+    const where = c.engine === 'sqlite' ? c.file : `${c.host || '127.0.0.1'}${c.database ? '/' + c.database : ''}`;
+    const chevron = el('span', { className: 'chev', textContent: ws ? (ws.expanded ? '▾' : '▸') : '' });
+    const row = el('div', {
+      className: 'item conn' + (ws && ws === S ? ' current' : ''),
+      title: (ws ? 'Open. Click to switch to it or fold it' : 'Click to connect') + '. Double-click or right-click to edit.',
+    },
+      chevron,
+      el('span', { className: 'badge ' + c.engine, textContent: ENGINE_LABEL[c.engine] }),
+      el('span', { className: 'cname', textContent: c.name + (ws && isDirty(ws) ? ' •' : '') }),
+      connecting.has(c.id) ? el('small', { textContent: 'connecting…' })
+        : ws ? el('span', { className: 'dot', title: 'Connected' })
+        : el('small', { textContent: (c.ssh && c.ssh.enabled ? 'ssh · ' : '') + (where || '') }));
+    if (ws) {
+      const x = el('span', { className: 'x', textContent: '×', title: 'Disconnect' });
+      x.onclick = (e) => { e.stopPropagation(); closeWorkspace(ws); };
+      row.append(x);
+    }
+    chevron.onclick = (e) => { if (!ws) return; e.stopPropagation(); ws.expanded = !ws.expanded; renderSidebar(); };
+    row.onclick = () => {
+      clearTimeout(row._t);
+      row._t = setTimeout(() => {
+        if (!ws) return openConnection(c);
+        if (ws !== S) { ws.expanded = true; switchTo(ws); } else { ws.expanded = !ws.expanded; renderSidebar(); }
+      }, 220);
+    };
+    row.ondblclick = (e) => { e.stopPropagation(); clearTimeout(row._t); editConnection(c); };
+    row.oncontextmenu = (e) => { e.preventDefault(); editConnection(c); };
+    list.append(row);
+
+    if (!ws || (!ws.expanded && !q)) continue;
+    let lastSchema;
+    let shown = 0;
+    for (const t of ws.tables) {
+      if (q && !t.name.toLowerCase().includes(q)) continue;
+      if (t.schema && t.schema !== lastSchema && caps(ws).groupBySchema) {
+        list.append(el('div', { className: 'group nested', textContent: t.schema }));
+        lastSchema = t.schema;
+      }
+      const active = ws === S && S.table && S.table.name === t.name && S.table.schema === t.schema;
+      const item = el('div', { className: 'item nested' + (active ? ' active' : '') },
+        el('span', { textContent: TABLE_ICON[t.type] || '▦', className: 'muted' }),
+        el('span', { textContent: t.name }));
+      item.onclick = () => { switchTo(ws); openTable(t); };
+      list.append(item);
+      shown++;
+    }
+    if (!shown) list.append(el('div', { className: 'item nested muted', textContent: q ? 'No matching tables' : 'No tables' }));
+  }
+}
+
+$('#tableSearch').oninput = renderSidebar;
+
+// Connect to a saved connection and switch to it. If it is already open, just switch.
+async function openConnection(c, password) {
+  const existing = wsFor(c);
+  if (existing) { existing.expanded = true; return switchTo(existing); }
+  if (connecting.has(c.id)) return;
+  if (password === undefined && c.engine !== 'sqlite' && !c.password && c.savePassword === false) {
+    password = prompt(`Password for ${c.user || 'user'}@${c.host || 'localhost'}:`);
+    if (password === null) return;
+  }
+  connecting.add(c.id);
+  renderSidebar();
+  try {
+    const session = await api('/connect', { id: c.id, password });
+    const ws = newWorkspace(session, c);
+    ws.tables = await api(`/s/${session.sid}/tables`);
+    ws.statusMsg = `Connected to ${c.name} · ${ws.tables.length} tables`;
+    workspaces.push(ws);
+    connecting.delete(c.id);
+    stash(); S = ws; renderAll();
+  } catch (e) {
+    connecting.delete(c.id);
+    renderSidebar();
+    status(`${c.name}: ${e.message}`, true);
+  }
+}
+
+async function closeWorkspace(ws) {
+  if (isDirty(ws) && !confirm(`Discard unsaved changes in ${ws.session.name}?`)) return;
+  try { await api(`/s/${ws.session.sid}/disconnect`, {}); } catch {}
+  const i = workspaces.indexOf(ws);
+  workspaces.splice(i, 1);
+  if (ws === S) {
+    S = workspaces[i] || workspaces[i - 1] || HOME;
+    renderAll();
+  } else {
+    renderConnTabs();
+    renderSidebar();
+  }
+}
+
+// ---------- view tabs ----------
+function showView(name) {
+  S.view = name;
+  document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('active', x.dataset.view === name));
+  document.querySelectorAll('.view').forEach((v) => v.classList.toggle('active', v.id === 'view-' + name));
+}
+document.querySelectorAll('.tab').forEach((b) => b.onclick = () => {
+  showView(b.dataset.view);
+  if (b.dataset.view === 'sql') $('#sqlEditor').focus();
+});
+
+// ---------- table data ----------
+async function openTable(t) {
+  const ws = S;
+  if (isDirty(ws) && !confirm('Discard unsaved changes?')) return;
+  Object.assign(ws, { table: t, page: 0, filters: [], sort: null, result: null, structure: null, similar: null, vectorFields: [] });
+  resetEdits(ws);
+  renderAll();
+  try {
+    ws.structure = await api(`/s/${ws.session.sid}/structure`, { table: t });
+    ws.filterUI = { col: '', op: '=', val: '' };
+    ws.vectorFields = await api(`/s/${ws.session.sid}/vector/fields`, { table: t }).catch(() => []);
+    if (!ws.vectorFields.some((f) => f.name === ws.vec.field)) ws.vec.field = ws.vectorFields[0] ? ws.vectorFields[0].name : '';
+    if (!ws.vectorFields.length) ws.vecOpen = false;
+    if (!ws.sqlText.trim()) ws.sqlText = defaultQuery(ws, t);
+    if (ws === S) renderAll();
+    await loadRows(ws);
+  } catch (e) { status(e.message, true, ws); }
+}
+
+function defaultQuery(ws, t) {
+  switch (caps(ws).queryLang) {
+    case 'mongo': {
+      const here = !t.schema || t.schema === ws.conn.database;
+      const coll = /^[A-Za-z_$][\w$]*$/.test(t.name) ? '.' + t.name : `.getCollection(${JSON.stringify(t.name)})`;
+      return `db${here ? '' : `.getSiblingDB(${JSON.stringify(t.schema)})`}${coll}.find({}).limit(50)`;
+    }
+    case 'redis': return 'SCAN 0 MATCH * COUNT 100';
+    case 'qdrant': return `POST /collections/${t.name}/points/scroll\n{"limit": 20, "with_payload": true, "with_vector": false}`;
+    default: return `SELECT * FROM ${quoteId(ws, t)} LIMIT 100;`;
+  }
+}
+
+function quoteId(ws, t) {
+  const q = ws.session.engine === 'mysql' ? (s) => '`' + s + '`' : (s) => '"' + s + '"';
+  return (t.schema && ws.session.engine === 'postgres' && t.schema !== 'public' ? q(t.schema) + '.' : '') + q(t.name);
+}
+
+function pkColumns(ws = S) {
+  return ws.structure ? ws.structure.columns.filter((c) => c.pk).map((c) => c.name) : [];
+}
+
+function resetEdits(ws = S) {
+  ws.edits = new Map(); ws.newRows = []; ws.selectedRows = new Set(); ws.focus = null; ws.focusCell = null;
+}
+
+async function loadRows(ws = S) {
+  if (!ws.table) return;
+  if (ws === S) stash();
+  const limit = Number(ws.pageSize);
+  status('Loading…', false, ws);
+  try {
+    ws.result = await api(`/s/${ws.session.sid}/rows`, {
+      table: ws.table, filters: ws.filters, limit,
+      // Without an explicit sort, order by primary key so rows keep their place after edits.
+      sort: ws.sort || (pkColumns(ws).length ? { column: pkColumns(ws)[0], dir: 'asc' } : null),
+      offset: ws.page * limit,
+    });
+    ws.similar = null;
+    resetEdits(ws);
+    const pk = pkColumns(ws);
+    const noun = caps(ws).itemNoun ? caps(ws).itemNoun + 's' : 'rows';
+    status(`${ws.result.total.toLocaleString()} ${noun} · ${ws.result.ms} ms`
+      + (isSql(ws) && !pk.length ? ' · read-only (no primary key)' : '')
+      + (ws.result.note ? ' · ' + ws.result.note : ''), false, ws);
+    if (ws === S) { renderData(); renderVecBar(); renderConnTabs(); }
+  } catch (e) { status(e.message, true, ws); }
+}
+
+function renderPager() {
+  const r = S.result;
+  const limit = Number(S.pageSize);
+  if (!r) { $('#pageInfo').textContent = ''; $('#prevBtn').disabled = $('#nextBtn').disabled = true; return; }
+  if (S.similar) {
+    $('#pageInfo').textContent = `${r.rows.length} most similar`;
+    $('#prevBtn').disabled = $('#nextBtn').disabled = true;
+    return;
+  }
+  const from = r.total ? S.page * limit + 1 : 0;
+  const to = S.page * limit + r.rows.length;
+  $('#pageInfo').textContent = `${from}–${to} of ${r.total.toLocaleString()}`;
+  $('#prevBtn').disabled = S.page === 0;
+  $('#nextBtn').disabled = to >= r.total;
+}
+
+function cellText(v) { return v === null ? 'NULL' : String(v); }
+
+function renderData() {
+  renderPager();
+  updateButtons();
+  const r = S.result;
+  if (!r) {
+    $('#dataGrid').replaceChildren(el('div', { className: 'empty',
+      textContent: S.session ? (S.table ? 'Loading…' : 'Pick a table.') : 'Connect to a database and pick a table.' }));
+    return;
+  }
+  const types = Object.fromEntries((S.structure?.columns || []).map((c) => [c.name, c.type]));
+  const editable = isSql() && pkColumns().length > 0 && !S.similar;
+  const docs = caps().docEdit && Array.isArray(r.ids);
+  const absent = new Set(r.absent || []);
+  const table = el('table', { className: 'grid' });
+  const head = el('tr', {}, el('th', { className: 'rn', textContent: '#' }));
+  r.columns.forEach((c) => {
+    const arrow = S.sort && S.sort.column === c ? (S.sort.dir === 'asc' ? ' ▲' : ' ▼') : '';
+    const th = el('th', { title: types[c] || '' }, c + arrow, el('span', { className: 'type', textContent: types[c] ? String(types[c]).toLowerCase() : '' }));
+    th.onclick = () => {
+      if (!caps().sort || S.similar) return;
+      S.sort = S.sort && S.sort.column === c && S.sort.dir === 'asc' ? { column: c, dir: 'desc' }
+             : S.sort && S.sort.column === c ? null : { column: c, dir: 'asc' };
+      loadRows();
+    };
+    head.append(th);
+  });
+  table.append(el('thead', {}, head));
+  const body = el('tbody');
+
+  const addRow = (values, idx, isNew) => {
+    const tr = el('tr', { className: (isNew ? 'new' : '') + (S.selectedRows.has(idx) ? ' selected' : '') + (docs ? ' doc' : '') });
+    if (docs && !isNew) { tr.ondblclick = () => openDoc(idx); tr.title = 'Double-click to open'; }
+    const rn = el('td', { className: 'rn', textContent: isNew ? '+' : S.page * Number(S.pageSize) + idx + 1 });
+    if (!isNew) rn.onclick = () => { S.selectedRows.has(idx) ? S.selectedRows.delete(idx) : S.selectedRows.add(idx); renderData(); };
+    tr.append(rn);
+    r.columns.forEach((c, ci) => {
+      const key = (isNew ? 'n' : 'e') + idx + ':' + ci;
+      const pending = isNew ? S.newRows[idx] : S.edits.get(idx);
+      const has = pending && Object.prototype.hasOwnProperty.call(pending, c);
+      const v = has ? pending[c] : (isNew || absent.has(idx * r.columns.length + ci) ? undefined : values[ci]);
+      const td = el('td', {
+        textContent: v === undefined ? '' : cellText(v),
+        className: (v === null ? 'null' : '') + (has ? ' changed' : '') + (S.focus === key ? ' focus' : ''),
+        title: v === undefined ? (isNew ? 'default' : 'field not present') : cellText(v),
+      });
+      td.onclick = () => {
+        S.focus = key; S.focusCell = { isNew, idx, column: c };
+        document.querySelectorAll('.grid td.focus').forEach((x) => x.classList.remove('focus'));
+        td.classList.add('focus');
+      };
+      if (editable || isNew) td.ondblclick = () => startEdit(td, isNew, idx, c, v);
+      tr.append(td);
+    });
+    body.append(tr);
+  };
+  S.newRows.forEach((_, i) => addRow(null, i, true));
+  r.rows.forEach((row, i) => addRow(row, i, false));
+  table.append(body);
+  $('#dataGrid').replaceChildren(table);
+  if (!r.rows.length && !S.newRows.length) $('#dataGrid').append(el('div', { className: 'empty', style: 'padding:20px', textContent: 'No rows.' }));
+}
+
+function startEdit(td, isNew, idx, column, current) {
+  const ws = S;
+  const input = el('input', { value: current === null || current === undefined ? '' : String(current) });
+  td.replaceChildren(input);
+  input.focus(); input.select();
+  let done = false;
+  const finish = (commit) => {
+    if (done) return; done = true;
+    if (commit) setCell(ws, isNew, idx, column, input.value);
+    if (ws === S) { renderData(); renderConnTabs(); }
+  };
+  input.onkeydown = (e) => {
+    if (e.key === 'Enter') finish(true);
+    if (e.key === 'Escape') finish(false);
+  };
+  input.onblur = () => finish(true);
+}
+
+function setCell(ws, isNew, idx, column, value) {
+  if (isNew) { ws.newRows[idx][column] = value; return; }
+  const ci = ws.result.columns.indexOf(column);
+  const original = ws.result.rows[idx][ci];
+  const edits = ws.edits.get(idx) || {};
+  if (value === original || (value === '' && original === null && !(column in edits))) delete edits[column];
+  else edits[column] = value;
+  Object.keys(edits).length ? ws.edits.set(idx, edits) : ws.edits.delete(idx);
+}
+
+function updateButtons() {
+  const sql = isSql() || !S.session;
+  for (const id of ['#nullBtn', '#discardBtn', '#saveBtn']) $(id).classList.toggle('hidden', !sql);
+  $('#similarBtn').classList.toggle('hidden', !(S.vectorFields && S.vectorFields.length));
+  $('#similarBtn').classList.toggle('primary', !!S.vecOpen);
+  if (!sql) {
+    const noun = caps().itemNoun || 'document';
+    const n = S.selectedRows.size;
+    $('#addRowBtn').textContent = '+ ' + noun[0].toUpperCase() + noun.slice(1);
+    $('#addRowBtn').disabled = !S.table || S.table.type === 'view';
+    $('#delBtn').textContent = n ? `Delete ${n} ${noun}${n > 1 ? 's' : ''}` : `Delete ${noun}s`;
+    $('#delBtn').disabled = !n || !S.result || !S.result.ids;
+    for (const id of ['#fApply', '#fClear', '#refreshBtn', '#csvBtn']) $(id).disabled = !S.table;
+    return;
+  }
+  $('#addRowBtn').textContent = '+ Row';
+  const dirty = S.edits.size + S.newRows.length;
+  $('#saveBtn').disabled = !dirty;
+  $('#discardBtn').disabled = !dirty;
+  $('#saveBtn').textContent = dirty ? `Save (${dirty})` : 'Save';
+  $('#delBtn').disabled = !S.selectedRows.size || !pkColumns().length;
+  $('#delBtn').textContent = S.selectedRows.size ? `Delete ${S.selectedRows.size} row${S.selectedRows.size > 1 ? 's' : ''}` : 'Delete rows';
+  $('#addRowBtn').disabled = !S.table || S.table.type === 'view' || !!S.similar;
+  if (S.similar) $('#delBtn').disabled = true;
+  $('#nullBtn').disabled = !S.result;
+  for (const id of ['#fApply', '#fClear', '#refreshBtn', '#csvBtn']) $(id).disabled = !S.table;
+}
+
+function rowKey(ws, idx) {
+  const key = {};
+  for (const c of pkColumns(ws)) key[c] = ws.result.rows[idx][ws.result.columns.indexOf(c)];
+  return key;
+}
+
+$('#saveBtn').onclick = async () => {
+  const ws = S;
+  const sid = ws.session.sid;
+  let n = 0;
+  try {
+    for (const [idx, changes] of ws.edits) {
+      await api(`/s/${sid}/update`, { table: ws.table, key: rowKey(ws, idx), changes });
+      ws.edits.delete(idx); n++;
+    }
+    while (ws.newRows.length) {
+      await api(`/s/${sid}/insert`, { table: ws.table, values: ws.newRows[0] });
+      ws.newRows.shift(); n++;
+    }
+    await loadRows(ws);
+    status(`Saved ${n} change${n === 1 ? '' : 's'}.`, false, ws);
+  } catch (e) {
+    if (ws === S) { renderData(); renderConnTabs(); }
+    status(`Saved ${n}, then failed: ${e.message}`, true, ws);
+  }
+};
+
+$('#discardBtn').onclick = () => { resetEdits(); renderData(); renderConnTabs(); status('Changes discarded.'); };
+$('#addRowBtn').onclick = () => {
+  if (!isSql()) return openDoc(null);
+  S.newRows.push({}); renderData(); renderConnTabs();
+  status('New row added at the top. Double-click cells to fill them; empty cells use the column default.');
+};
+$('#nullBtn').onclick = () => {
+  const f = S.focusCell;
+  if (!f) return status('Click a cell first.', true);
+  if (!f.isNew && !pkColumns().length) return status('This table has no primary key, so rows cannot be edited here.', true);
+  setCell(S, f.isNew, f.idx, f.column, null);
+  renderData(); renderConnTabs();
+};
+$('#delBtn').onclick = async () => {
+  const ws = S;
+  const n = ws.selectedRows.size;
+  if (!isSql(ws)) {
+    const noun = caps(ws).itemNoun || 'document';
+    if (!confirm(`Delete ${n} ${noun}${n > 1 ? 's' : ''} from ${ws.table.name} in ${ws.session.name}? This cannot be undone.`)) return;
+    try {
+      const r = await api(`/s/${ws.session.sid}/doc/delete`, { table: ws.table, ids: [...ws.selectedRows].map((i) => ws.result.ids[i]) });
+      await refreshView(ws);
+      status(`Deleted ${r.affected} ${noun}(s).`, false, ws);
+    } catch (e) { status(e.message, true, ws); }
+    return;
+  }
+  if (!confirm(`Delete ${n} row${n > 1 ? 's' : ''} from ${ws.table.name} in ${ws.session.name}? This cannot be undone.`)) return;
+  try {
+    const r = await api(`/s/${ws.session.sid}/delete`, { table: ws.table, keys: [...ws.selectedRows].map((i) => rowKey(ws, i)) });
+    await loadRows(ws);
+    status(`Deleted ${r.affected} row(s).`, false, ws);
+  } catch (e) { status(e.message, true, ws); }
+};
+
+$('#fApply').onclick = () => {
+  S.filters = [{ column: $('#fCol').value, op: $('#fOp').value, value: $('#fVal').value }];
+  S.page = 0; loadRows();
+};
+$('#fVal').onkeydown = (e) => { if (e.key === 'Enter') $('#fApply').click(); };
+$('#fClear').onclick = () => { S.filters = []; $('#fVal').value = ''; S.page = 0; loadRows(); };
+$('#prevBtn').onclick = () => { S.page--; loadRows(); };
+$('#nextBtn').onclick = () => { S.page++; loadRows(); };
+$('#pageSize').onchange = () => { S.page = 0; loadRows(); };
+$('#refreshBtn').onclick = () => refreshView(S);
+const refreshView = (ws) => (ws.similar ? runSimilar(ws, ws.similar.fromId) : loadRows(ws));
+
+// ---------- document editor (MongoDB documents, Redis keys, Qdrant points) ----------
+let docCtx = null;
+const DOC_HINTS = {
+  mongo: 'MongoDB Extended JSON: ObjectIds look like {"$oid": "…"} and dates like {"$date": "2024-01-31T12:00:00Z"}.',
+  redis: 'type is string, hash, list, set or zset. ttl is in seconds (-1 means no expiry). Changing "key" renames the key.',
+  qdrant: 'vector is an array of numbers (named vectors: {"name": [...]}). payload holds any JSON fields.',
+};
+
+function newDocTemplate(ws) {
+  switch (ws.session.engine) {
+    case 'redis': return { key: '', type: 'string', ttl: -1, value: '' };
+    case 'qdrant': {
+      const vf = ws.vectorFields || [];
+      const zeros = (n) => Array(n || 0).fill(0);
+      const vector = vf.length === 1 && !vf[0].name ? zeros(vf[0].size) : Object.fromEntries(vf.map((f) => [f.name, zeros(f.size)]));
+      return { id: crypto.randomUUID(), vector, payload: {} };
+    }
+    default: return {};
+  }
+}
+
+async function openDoc(idx) {
+  const ws = S;
+  const isNew = idx === null;
+  const noun = caps(ws).itemNoun || 'document';
+  try {
+    const id = isNew ? null : ws.result.ids[idx];
+    const doc = isNew ? newDocTemplate(ws) : (await api(`/s/${ws.session.sid}/doc/get`, { table: ws.table, id })).doc;
+    docCtx = { ws, table: ws.table, id };
+    $('#docTitle').textContent = isNew ? `New ${noun} in ${ws.table.name}` : `${noun[0].toUpperCase() + noun.slice(1)} in ${ws.table.name}`;
+    $('#docHint').textContent = DOC_HINTS[ws.session.engine] || '';
+    $('#docText').value = JSON.stringify(doc, null, 2);
+    $('#docMsg').textContent = '';
+    $('#docDelete').classList.toggle('hidden', isNew);
+    $('#docDialog').showModal();
+    $('#docText').focus();
+  } catch (e) { status(e.message, true, ws); }
+}
+
+async function saveDoc() {
+  const { ws, table, id } = docCtx;
+  let doc;
+  try { doc = JSON.parse($('#docText').value); }
+  catch (e) { $('#docMsg').textContent = 'Not valid JSON: ' + e.message; return; }
+  try {
+    await api(`/s/${ws.session.sid}/doc/save`, { table, id, doc });
+    $('#docDialog').close();
+    await refreshView(ws);
+    status(`Saved ${caps(ws).itemNoun || 'document'}.`, false, ws);
+  } catch (e) { $('#docMsg').textContent = e.message; }
+}
+$('#docSave').onclick = saveDoc;
+$('#docCancel').onclick = () => $('#docDialog').close();
+$('#docDelete').onclick = async () => {
+  const { ws, table, id } = docCtx;
+  if (!confirm(`Delete this ${caps(ws).itemNoun || 'document'}? This cannot be undone.`)) return;
+  try {
+    await api(`/s/${ws.session.sid}/doc/delete`, { table, ids: [id] });
+    $('#docDialog').close();
+    await refreshView(ws);
+    status('Deleted.', false, ws);
+  } catch (e) { $('#docMsg').textContent = e.message; }
+};
+$('#docText').onkeydown = (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); saveDoc(); }
+  if (e.key === 'Tab') { e.preventDefault(); document.execCommand('insertText', false, '  '); }
+};
+
+// ---------- vector similarity search (pgvector columns, Qdrant collections) ----------
+function renderVecBar() {
+  const on = !!(S.vecOpen && S.vectorFields && S.vectorFields.length);
+  $('#vecBar').classList.toggle('hidden', !on);
+  $('#similarBtn').classList.toggle('primary', on);
+  if (!on) return;
+  const fields = S.vectorFields;
+  $('#vField').replaceChildren(...fields.map((f) => el('option', { value: f.name, textContent: `${f.label}${f.size ? ` · ${f.size} dims` : ''}` })));
+  $('#vField').value = S.vec.field;
+  $('#vField').classList.toggle('hidden', fields.length < 2 && !isSql());
+  const f = fields.find((x) => x.name === S.vec.field) || fields[0];
+  const metrics = f.metrics || [];
+  $('#vMetric').replaceChildren(...metrics.map((m) => el('option', { value: m, textContent: m })));
+  $('#vMetric').classList.toggle('hidden', !metrics.length);
+  if (metrics.length) $('#vMetric').value = metrics.includes(S.vec.metric) ? S.vec.metric : metrics[0];
+  $('#vMetricText').textContent = metrics.length ? '' : (f.metric ? `${f.metric} distance` : '');
+  $('#vVec').value = S.vec.text;
+  $('#vK').value = S.vec.k;
+  $('#vBack').classList.toggle('hidden', !S.similar);
+}
+
+async function runSimilar(ws, fromId) {
+  if (ws === S) stash();
+  status('Searching…', false, ws);
+  try {
+    const r = await api(`/s/${ws.session.sid}/vector/search`, {
+      table: ws.table, field: ws.vec.field, metric: ws.vec.metric, k: ws.vec.k, filters: ws.filters,
+      vector: fromId !== undefined && fromId !== null ? undefined : ws.vec.text, fromId,
+    });
+    ws.result = { ...r, total: r.rows.length };
+    ws.similar = { fromId };
+    resetEdits(ws);
+    const score = r.columns[0] === '_distance' ? ' (smallest distance first)' : r.columns[0] === 'score' ? ' (highest score first)' : '';
+    status(`${r.rows.length} most similar${score} · ${r.ms} ms`, false, ws);
+    if (ws === S) { renderData(); renderVecBar(); }
+  } catch (e) { status(e.message, true, ws); }
+}
+
+$('#similarBtn').onclick = () => {
+  stash();
+  S.vecOpen = !S.vecOpen;
+  if (!S.vecOpen && S.similar) loadRows();
+  renderVecBar();
+  if (S.vecOpen) $('#vVec').focus();
+};
+$('#vField').onchange = () => { stash(); renderVecBar(); };
+$('#vSearch').onclick = () => {
+  if (!$('#vVec').value.trim()) return status('Type a query vector, or select one row and click “Use selected row”.', true);
+  runSimilar(S);
+};
+$('#vVec').onkeydown = (e) => { if (e.key === 'Enter') $('#vSearch').click(); };
+$('#vFromRow').onclick = () => {
+  if (S.selectedRows.size !== 1) return status('Select exactly one row first: click its row number on the left.', true);
+  const idx = [...S.selectedRows][0];
+  if (isSql()) {
+    stash();
+    const ci = S.result.columns.indexOf(S.vec.field);
+    const v = ci >= 0 ? S.result.rows[idx][ci] : null;
+    if (v === null || v === undefined) return status(`That row has no value in "${S.vec.field}".`, true);
+    S.vec.text = String(v);
+    $('#vVec').value = S.vec.text;
+    runSimilar(S);
+  } else {
+    const id = S.result.ids[idx];
+    $('#vVec').value = '';
+    $('#vVec').placeholder = `Similar to point ${id}`;
+    runSimilar(S, id);
+  }
+};
+$('#vBack').onclick = () => { $('#vVec').placeholder = 'Query vector, e.g. [0.12, -0.4, 0.9]'; loadRows(); };
+
+// ---------- structure ----------
+function renderStructure() {
+  const s = S.structure;
+  if (!s) {
+    $('#structGrid').replaceChildren(el('div', { className: 'empty', textContent: 'Pick a table.' }));
+    return;
+  }
+  if (s.sections) {
+    const wrap = el('div', { style: 'padding:12px;display:grid;gap:16px' });
+    for (const sec of s.sections) {
+      wrap.append(el('div', {}, el('div', { className: 'group', textContent: sec.title }),
+        sec.rows.length ? el('table', { className: 'grid' },
+          el('thead', {}, el('tr', {}, ...sec.headers.map((h) => el('th', { textContent: h })))),
+          el('tbody', {}, ...sec.rows.map((row) => el('tr', {}, ...row.map((v) => el('td', { textContent: v === null || v === undefined ? '' : String(v) }))))))
+          : el('div', { className: 'muted', style: 'padding:4px 8px', textContent: 'None' })));
+    }
+    $('#structGrid').replaceChildren(wrap);
+    return;
+  }
+  const cols = el('table', { className: 'grid' },
+    el('thead', {}, el('tr', {}, ...['Column', 'Type', 'Nullable', 'Default', 'Key'].map((h) => el('th', { textContent: h })))),
+    el('tbody', {}, ...s.columns.map((c) => el('tr', {},
+      el('td', { textContent: c.name }), el('td', { textContent: c.type || '' }),
+      el('td', { textContent: c.nullable ? 'YES' : 'NO' }),
+      el('td', { textContent: c.default === null || c.default === undefined ? '' : String(c.default) }),
+      el('td', { textContent: c.pk ? 'PRIMARY' : '' })))));
+  const wrap = el('div', { style: 'padding:12px;display:grid;gap:16px' },
+    el('div', {}, el('div', { className: 'group', textContent: 'Columns' }), cols));
+  if (s.indexes && s.indexes.length) {
+    const idx = el('table', { className: 'grid' },
+      el('thead', {}, el('tr', {}, el('th', { textContent: 'Name' }), el('th', { textContent: 'Definition' }))),
+      el('tbody', {}, ...s.indexes.map((i) => el('tr', {}, el('td', { textContent: i.name }), el('td', { textContent: i.definition })))));
+    wrap.append(el('div', {}, el('div', { className: 'group', textContent: 'Indexes' }), idx));
+  }
+  $('#structGrid').replaceChildren(wrap);
+}
+
+// ---------- SQL editor ----------
+function renderSqlResult() {
+  const r = S.sqlResult;
+  if (!r) {
+    $('#sqlGrid').replaceChildren(el('div', { className: 'empty', textContent: S.session ? 'Results appear here.' : 'Connect to a database to run SQL.' }));
+  } else if (r.columns.length) {
+    const absent = new Set(r.absent || []);
+    $('#sqlGrid').replaceChildren(el('table', { className: 'grid' },
+      el('thead', {}, el('tr', {}, el('th', { className: 'rn', textContent: '#' }), ...r.columns.map((c) => el('th', { textContent: c })))),
+      el('tbody', {}, ...r.rows.map((row, i) => el('tr', {}, el('td', { className: 'rn', textContent: i + 1 }),
+        ...row.map((v, ci) => absent.has(i * r.columns.length + ci)
+          ? el('td', { title: 'field not present' })
+          : el('td', { textContent: cellText(v), className: v === null ? 'null' : '', title: cellText(v) })))))));
+  } else {
+    $('#sqlGrid').replaceChildren(el('div', { className: 'empty', textContent: `Done. ${r.affected ?? 0} row(s) affected.` }));
+  }
+  $('#runBtn').disabled = !S.session;
+}
+
+async function runSql() {
+  const ws = S;
+  if (!ws.session) return status('Connect to a database first.', true);
+  const ed = $('#sqlEditor');
+  const sql = (ed.selectionStart !== ed.selectionEnd ? ed.value.slice(ed.selectionStart, ed.selectionEnd) : ed.value).trim();
+  if (!sql) return;
+  const dangerous = /^\s*(drop|truncate|flushall|flushdb)\b/im.test(sql) || /\.(drop|dropDatabase|deleteMany|remove)\s*\(/.test(sql)
+    || /^\s*DELETE\s+\/collections\/[^/\s]+\s*$/im.test(sql);
+  if (dangerous && !confirm(`This deletes or drops data in ${ws.session.name}. Run it?`)) return;
+  status('Running…', false, ws);
+  try {
+    const r = await api(`/s/${ws.session.sid}/query`, { sql, table: ws.table });
+    ws.sqlResult = r;
+    if (r.columns.length) status(`${r.rows.length.toLocaleString()} rows · ${r.ms} ms`, false, ws);
+    else {
+      status(`${r.command || 'OK'} · ${r.affected ?? 0} row(s) affected · ${r.ms} ms`, false, ws);
+      ws.tables = await api(`/s/${ws.session.sid}/tables`);
+    }
+    if (ws === S) { renderSqlResult(); renderSidebar(); }
+  } catch (e) { status(e.message, true, ws); }
+}
+$('#runBtn').onclick = runSql;
+$('#sqlEditor').onkeydown = (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); runSql(); }
+  if (e.key === 'Tab') { e.preventDefault(); document.execCommand('insertText', false, '  '); }
+};
+$('#sqlEditor').oninput = () => { S.sqlText = $('#sqlEditor').value; };
+
+// ---------- CSV ----------
+function downloadCsv(result, name) {
+  if (!result || !result.columns.length) return status('Nothing to export.', true);
+  const esc = (v) => v === null ? '' : /[",\n\r]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v);
+  const csv = [result.columns.map(esc).join(','), ...result.rows.map((r) => r.map(esc).join(','))].join('\n');
+  const a = el('a', { href: URL.createObjectURL(new Blob([csv], { type: 'text/csv' })), download: name + '.csv' });
+  a.click(); URL.revokeObjectURL(a.href);
+}
+$('#csvBtn').onclick = () => downloadCsv(S.result, S.table ? S.table.name : 'data');
+$('#sqlCsvBtn').onclick = () => downloadCsv(S.sqlResult, 'query');
+
+// ---------- connection dialog ----------
+const form = $('#connForm');
+let editingId = null;
+
+function syncEngine() {
+  const isFile = form.engine.value === 'sqlite';
+  form.querySelectorAll('.net').forEach((n) => n.classList.toggle('hidden', isFile));
+  form.querySelectorAll('.file').forEach((n) => n.classList.toggle('hidden', !isFile));
+  const engine = form.engine.value;
+  form.port.placeholder = { mysql: '3306', mongo: '27017', redis: '6379', qdrant: '6333' }[engine] || '5432';
+  form.querySelectorAll('.only-mongo').forEach((n) => n.classList.toggle('hidden', engine !== 'mongo'));
+  form.querySelectorAll('.no-qdrant').forEach((n) => n.classList.toggle('hidden', isFile || engine === 'qdrant'));
+  $('#passwordLabel').textContent = engine === 'qdrant' ? 'API key' : 'Password';
+  $('#databaseLabel').textContent = engine === 'redis' ? 'DB number' : 'Database';
+  form.database.placeholder = { redis: '0', mongo: 'optional: show only this database' }[engine] || '';
+  form.user.placeholder = engine === 'redis' ? 'optional (Redis 6+ ACL user)' : '';
+}
+form.engine.onchange = syncEngine;
+
+function fillForm(c = {}) {
+  editingId = c.id || null;
+  form.reset();
+  const ssh = c.ssh || {};
+  const values = {
+    engine: c.engine || 'postgres', name: c.name || '', host: c.host || '', port: c.port || '', user: c.user || '',
+    password: c.password || '', database: c.database || '', sslMode: c.sslMode || 'disable', sslCa: c.sslCa || '',
+    file: c.file || '', uri: c.uri || '', sshHost: ssh.host || '', sshPort: ssh.port || '', sshUser: ssh.user || '',
+    sshPassword: ssh.password || '', sshKeyPath: ssh.keyPath || '', sshPassphrase: ssh.passphrase || '',
+  };
+  for (const [k, v] of Object.entries(values)) form[k].value = v;
+  form.savePassword.checked = c.savePassword !== false;
+  form.create.checked = !!c.create;
+  form.sshEnabled.checked = !!ssh.enabled;
+  $('#formTitle').textContent = editingId ? 'Edit connection' : 'New connection';
+  $('#delConnBtn').classList.toggle('hidden', !editingId);
+  $('#formMsg').textContent = '';
+  syncEngine();
+}
+
+function readForm() {
+  const f = form;
+  const c = { id: editingId || undefined, engine: f.engine.value, name: f.name.value.trim() };
+  if (c.engine === 'sqlite') {
+    Object.assign(c, { file: f.file.value.trim(), create: f.create.checked });
+  } else {
+    Object.assign(c, {
+      uri: c.engine === 'mongo' ? f.uri.value.trim() : '',
+      host: f.host.value.trim(), port: f.port.value.trim(), user: f.user.value.trim(), password: f.password.value,
+      database: f.database.value.trim(), sslMode: f.sslMode.value, sslCa: f.sslCa.value.trim(),
+      savePassword: f.savePassword.checked,
+      ssh: {
+        enabled: f.sshEnabled.checked, host: f.sshHost.value.trim(), port: f.sshPort.value.trim(),
+        user: f.sshUser.value.trim(), password: f.sshPassword.value, keyPath: f.sshKeyPath.value.trim(),
+        passphrase: f.sshPassphrase.value,
+      },
+    });
+  }
+  return c;
+}
+
+function formMsg(text, cls) { const m = $('#formMsg'); m.textContent = text; m.className = cls || ''; }
+
+async function saveForm() {
+  const c = readForm();
+  if (!c.name) { formMsg('Give the connection a name.', 'error'); return null; }
+  const toStore = { ...c };
+  if (c.savePassword === false) delete toStore.password;
+  const saved = await api('/connections', toStore);
+  editingId = saved.id;
+  await loadConnections();
+  return { saved, password: c.password };
+}
+
+function editConnection(c) { fillForm(c); $('#connDialog').showModal(); }
+$('#newBtn').onclick = () => editConnection({});
+$('#cancelBtn').onclick = () => $('#connDialog').close();
+$('#testBtn').onclick = async () => {
+  formMsg('Testing…');
+  try { await api('/test', readForm()); formMsg('Connection works.', 'ok'); }
+  catch (e) { formMsg(e.message, 'error'); }
+};
+$('#saveConnBtn').onclick = async () => {
+  try { if (await saveForm()) $('#connDialog').close(); } catch (e) { formMsg(e.message, 'error'); }
+};
+$('#connectBtn').onclick = async () => {
+  try {
+    const r = await saveForm();
+    if (!r) return;
+    $('#connDialog').close();
+    // A password that is not saved is passed for this session only.
+    await openConnection(r.saved, r.saved.password ? undefined : r.password);
+  } catch (e) { formMsg(e.message, 'error'); }
+};
+$('#delConnBtn').onclick = async () => {
+  if (!confirm('Delete this saved connection?')) return;
+  await api('/connections/' + editingId, undefined, 'DELETE');
+  $('#connDialog').close();
+  loadConnections();
+};
+
+// Keyboard: Ctrl/Cmd+Alt+1..9 jumps to a connection tab (plain Ctrl/Cmd+1..9 belongs to the browser).
+document.addEventListener('keydown', (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.altKey && /^[1-9]$/.test(e.key)) {
+    const ws = workspaces[Number(e.key) - 1];
+    if (ws) { e.preventDefault(); switchTo(ws); }
+  }
+});
+
+window.addEventListener('beforeunload', (e) => { if (workspaces.some(isDirty)) e.preventDefault(); });
+renderAll();
+loadConnections().catch((e) => status(e.message, true));
+</script>
+</body>
+</html>
